@@ -9,6 +9,13 @@ const { renderMedia, selectComposition } = require("@remotion/renderer");
 
 const execFileAsync = promisify(execFile);
 
+// FFmpeg escribe su progreso por stderr; con -nostats y -loglevel error solo
+// quedan los errores, y el búfer amplio evita que execFile corte el proceso
+// ("maxBuffer exceeded") en clips largos.
+const FFMPEG_QUIET = ["-hide_banner", "-nostats", "-loglevel", "error"];
+const runFfmpeg = (args) =>
+  execFileAsync("ffmpeg", [...FFMPEG_QUIET, ...args], { maxBuffer: 16 * 1024 * 1024 });
+
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.API_KEY || "";
 const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
@@ -105,7 +112,7 @@ app.post("/ffmpeg/extract-audio", requireApiKey, async (req, res) => {
 
   try {
     await downloadFile(videoUrl, inFile);
-    await execFileAsync("ffmpeg", [
+    await runFfmpeg([
       "-y",
       "-i", inFile,
       "-vn",
@@ -173,7 +180,7 @@ app.post("/ffmpeg/clip", requireApiKey, async (req, res) => {
       outFile
     );
 
-    await execFileAsync("ffmpeg", args);
+    await runFfmpeg(args);
     fs.unlinkSync(inFile);
     res.json({
       id,
