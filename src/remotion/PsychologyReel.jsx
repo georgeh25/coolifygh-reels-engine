@@ -13,6 +13,53 @@ import {
 
 const FONT_FAMILY = "'Inter', 'DejaVu Sans', system-ui, sans-serif";
 
+// Zonas seguras para Reels/TikTok (1080x1920): la interfaz de la app tapa
+// la parte superior, la inferior (texto y botones) y la columna derecha (iconos).
+const SAFE = {
+  top: 240,
+  bottom: 440,
+  left: 64,
+  right: 140,
+};
+
+// Frames de la animación de salida de las cajas
+const EXIT_FRAMES = 8;
+
+// Entrada con spring y salida con fundido + desplazamiento hacia arriba.
+const useEnterExit = (durationFrames, { damping = 15, stiffness = 170 } = {}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const enter = spring({ frame, fps, config: { damping, stiffness } });
+  const exitStart = Math.max(1, durationFrames - EXIT_FRAMES);
+  const exit = interpolate(frame, [exitStart, durationFrames], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  return {
+    frame,
+    fps,
+    opacity: Math.min(1, enter * 1.4) * (1 - exit),
+    transform: `translateY(${(1 - enter) * 40 - exit * 30}px) scale(${0.92 + enter * 0.08})`,
+  };
+};
+
+// Contenedor común: las cajas se colocan arriba, dentro de la zona segura,
+// sin oscurecer el resto de la pantalla para que se siga viendo a la persona.
+const TopZone = ({ children }) => (
+  <AbsoluteFill
+    style={{
+      justifyContent: "flex-start",
+      alignItems: "stretch",
+      paddingTop: SAFE.top,
+      paddingLeft: SAFE.left,
+      paddingRight: SAFE.right,
+      pointerEvents: "none",
+    }}
+  >
+    {children}
+  </AbsoluteFill>
+);
+
 const HookCard = ({ title, brandName, accentColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -34,9 +81,9 @@ const HookCard = ({ title, brandName, accentColor }) => {
       style={{
         justifyContent: "flex-start",
         alignItems: "center",
-        paddingTop: 220,
-        paddingLeft: 70,
-        paddingRight: 70,
+        paddingTop: SAFE.top - 20,
+        paddingLeft: SAFE.left,
+        paddingRight: SAFE.right,
         opacity,
         pointerEvents: "none",
       }}
@@ -131,48 +178,43 @@ const BrollVideoOverlay = ({ url, durationFrames }) => {
   );
 };
 
-const TipListOverlay = ({ heading, items = [], accentColor }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  const cardIn = spring({ frame, fps, config: { damping: 16, stiffness: 160 } });
+// Lista de puntos compacta, arriba y sin capa oscura a pantalla completa.
+const TipListOverlay = ({ heading, items = [], accentColor, durationFrames }) => {
+  const { frame, fps, opacity, transform } = useEnterExit(durationFrames, {
+    damping: 16,
+    stiffness: 160,
+  });
 
   return (
-    <AbsoluteFill
-      style={{
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 64,
-        backgroundColor: "rgba(15, 23, 42, 0.55)",
-      }}
-    >
+    <TopZone>
       <div
         style={{
-          transform: `scale(${cardIn})`,
-          width: "100%",
-          background: "rgba(15, 23, 42, 0.94)",
-          borderRadius: 32,
-          border: `3px solid ${accentColor}`,
-          padding: "44px 42px",
-          boxShadow: "0 24px 64px rgba(0,0,0,0.5)",
+          opacity,
+          transform,
+          background: "rgba(15, 23, 42, 0.86)",
+          borderRadius: 28,
+          borderTop: `6px solid ${accentColor}`,
+          padding: "28px 32px 14px",
+          boxShadow: "0 18px 48px rgba(0,0,0,0.4)",
         }}
       >
         {heading ? (
           <div
             style={{
               fontFamily: FONT_FAMILY,
-              fontSize: 44,
+              fontSize: 36,
               fontWeight: 800,
               color: "#FFFFFF",
-              marginBottom: 28,
+              marginBottom: 18,
+              lineHeight: 1.15,
             }}
           >
             {heading}
           </div>
         ) : null}
-        {items.map((item, idx) => {
+        {items.slice(0, 3).map((item, idx) => {
           const itemProgress = spring({
-            frame: Math.max(0, frame - idx * 12),
+            frame: Math.max(0, frame - 6 - idx * 8),
             fps,
             config: { damping: 16, stiffness: 180 },
           });
@@ -182,21 +224,21 @@ const TipListOverlay = ({ heading, items = [], accentColor }) => {
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 22,
-                marginBottom: 22,
+                gap: 18,
+                marginBottom: 16,
                 opacity: itemProgress,
-                transform: `translateX(${(1 - itemProgress) * 40}px)`,
+                transform: `translateX(${(1 - itemProgress) * 30}px)`,
               }}
             >
               <div
                 style={{
-                  minWidth: 56,
-                  height: 56,
-                  borderRadius: 28,
+                  minWidth: 44,
+                  height: 44,
+                  borderRadius: 22,
                   backgroundColor: accentColor,
                   color: "#FFFFFF",
                   fontFamily: FONT_FAMILY,
-                  fontSize: 32,
+                  fontSize: 26,
                   fontWeight: 800,
                   display: "flex",
                   justifyContent: "center",
@@ -208,10 +250,10 @@ const TipListOverlay = ({ heading, items = [], accentColor }) => {
               <div
                 style={{
                   fontFamily: FONT_FAMILY,
-                  fontSize: 36,
-                  fontWeight: 600,
+                  fontSize: 32,
+                  fontWeight: 700,
                   color: "#F8FAFC",
-                  lineHeight: 1.25,
+                  lineHeight: 1.2,
                 }}
               >
                 {item}
@@ -220,93 +262,104 @@ const TipListOverlay = ({ heading, items = [], accentColor }) => {
           );
         })}
       </div>
-    </AbsoluteFill>
+    </TopZone>
   );
 };
 
-const ComparisonOverlay = ({ leftTitle, leftText, rightTitle, rightText, accentColor }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const slide = spring({ frame, fps, config: { damping: 15, stiffness: 150 } });
+// Comparación compacta en dos columnas, arriba y sin oscurecer la pantalla.
+const ComparisonOverlay = ({
+  leftTitle,
+  leftText,
+  rightTitle,
+  rightText,
+  accentColor,
+  durationFrames,
+}) => {
+  const { frame, fps, opacity, transform } = useEnterExit(durationFrames, {
+    damping: 15,
+    stiffness: 150,
+  });
+  // La columna derecha entra un poco después para marcar el contraste
+  const rightIn = spring({
+    frame: Math.max(0, frame - 8),
+    fps,
+    config: { damping: 15, stiffness: 160 },
+  });
 
-  return (
-    <AbsoluteFill
+  const column = (title, text, color, background, extraStyle = {}) => (
+    <div
       style={{
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 56,
-        backgroundColor: "rgba(15, 23, 42, 0.6)",
+        flex: 1,
+        background,
+        borderRadius: 24,
+        borderTop: `6px solid ${color}`,
+        padding: "22px 24px",
+        boxShadow: "0 16px 40px rgba(0,0,0,0.4)",
+        ...extraStyle,
       }}
     >
       <div
         style={{
-          width: "100%",
-          display: "flex",
-          flexDirection: "column",
-          gap: 28,
-          transform: `scale(${slide})`,
+          fontFamily: FONT_FAMILY,
+          fontSize: 24,
+          fontWeight: 800,
+          color,
+          textTransform: "uppercase",
+          letterSpacing: 1,
+          marginBottom: 8,
         }}
       >
-        <div
-          style={{
-            background: "rgba(127, 29, 29, 0.92)",
-            border: "3px solid #EF4444",
-            borderRadius: 28,
-            padding: 36,
-          }}
-        >
-          <div style={{ fontFamily: FONT_FAMILY, fontSize: 30, fontWeight: 800, color: "#FCA5A5", marginBottom: 10 }}>
-            {leftTitle || "Lo que crees"}
-          </div>
-          <div style={{ fontFamily: FONT_FAMILY, fontSize: 40, fontWeight: 700, color: "#FFFFFF" }}>
-            {leftText}
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "rgba(6, 78, 59, 0.92)",
-            border: `3px solid ${accentColor || "#10B981"}`,
-            borderRadius: 28,
-            padding: 36,
-          }}
-        >
-          <div style={{ fontFamily: FONT_FAMILY, fontSize: 30, fontWeight: 800, color: "#6EE7B7", marginBottom: 10 }}>
-            {rightTitle || "Lo que realmente pasa"}
-          </div>
-          <div style={{ fontFamily: FONT_FAMILY, fontSize: 40, fontWeight: 700, color: "#FFFFFF" }}>
-            {rightText}
-          </div>
-        </div>
+        {title}
       </div>
-    </AbsoluteFill>
+      <div
+        style={{
+          fontFamily: FONT_FAMILY,
+          fontSize: 32,
+          fontWeight: 800,
+          color: "#FFFFFF",
+          lineHeight: 1.18,
+        }}
+      >
+        {text}
+      </div>
+    </div>
+  );
+
+  return (
+    <TopZone>
+      <div style={{ opacity, transform, display: "flex", gap: 18 }}>
+        {column(leftTitle || "Lo que crees", leftText, "#F87171", "rgba(69, 10, 10, 0.86)")}
+        {column(
+          rightTitle || "Lo que realmente pasa",
+          rightText,
+          accentColor || "#34D399",
+          "rgba(15, 23, 42, 0.88)",
+          {
+            opacity: rightIn,
+            transform: `translateX(${(1 - rightIn) * 30}px)`,
+          }
+        )}
+      </div>
+    </TopZone>
   );
 };
 
-const CalloutOverlay = ({ label, text, accentColor }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const pop = spring({ frame, fps, config: { damping: 13, stiffness: 200 } });
+const CalloutOverlay = ({ label, text, accentColor, durationFrames }) => {
+  const { opacity, transform } = useEnterExit(durationFrames, {
+    damping: 13,
+    stiffness: 200,
+  });
 
   return (
-    <AbsoluteFill
-      style={{
-        justifyContent: "flex-start",
-        alignItems: "center",
-        paddingTop: 260,
-        paddingLeft: 64,
-        paddingRight: 64,
-        pointerEvents: "none",
-      }}
-    >
+    <TopZone>
       <div
         style={{
-          transform: `scale(${pop})`,
+          opacity,
+          transform,
           background: "rgba(255, 255, 255, 0.96)",
           borderLeft: `12px solid ${accentColor}`,
           borderRadius: 24,
-          padding: "28px 36px",
-          width: "100%",
+          padding: "24px 32px",
           boxShadow: "0 18px 48px rgba(0,0,0,0.4)",
         }}
       >
@@ -314,11 +367,11 @@ const CalloutOverlay = ({ label, text, accentColor }) => {
           <div
             style={{
               fontFamily: FONT_FAMILY,
-              fontSize: 26,
+              fontSize: 24,
               fontWeight: 800,
               color: accentColor,
               textTransform: "uppercase",
-              marginBottom: 8,
+              marginBottom: 6,
             }}
           >
             {label}
@@ -327,7 +380,7 @@ const CalloutOverlay = ({ label, text, accentColor }) => {
         <div
           style={{
             fontFamily: FONT_FAMILY,
-            fontSize: 40,
+            fontSize: 38,
             fontWeight: 800,
             color: "#0F172A",
             lineHeight: 1.2,
@@ -336,7 +389,7 @@ const CalloutOverlay = ({ label, text, accentColor }) => {
           {text}
         </div>
       </div>
-    </AbsoluteFill>
+    </TopZone>
   );
 };
 
@@ -355,9 +408,9 @@ const SubtitleBar = ({ subtitles = [], accentColor }) => {
       style={{
         justifyContent: "flex-end",
         alignItems: "center",
-        paddingBottom: 260,
-        paddingLeft: 60,
-        paddingRight: 60,
+        paddingBottom: SAFE.bottom,
+        paddingLeft: SAFE.left,
+        paddingRight: SAFE.right,
         pointerEvents: "none",
       }}
     >
@@ -368,7 +421,7 @@ const SubtitleBar = ({ subtitles = [], accentColor }) => {
           padding: "18px 32px",
           border: active.highlight ? `3px solid ${accentColor}` : "2px solid rgba(255,255,255,0.18)",
           textAlign: "center",
-          maxWidth: 960,
+          maxWidth: 1080 - SAFE.left - SAFE.right,
         }}
       >
         <span
@@ -444,6 +497,7 @@ export const PsychologyReel = ({
                 heading={ov.heading}
                 items={ov.items}
                 accentColor={accentColor}
+                durationFrames={durationFrames}
               />
             ) : null}
             {ov.type === "comparison" ? (
@@ -453,6 +507,7 @@ export const PsychologyReel = ({
                 rightTitle={ov.rightTitle}
                 rightText={ov.rightText}
                 accentColor={accentColor}
+                durationFrames={durationFrames}
               />
             ) : null}
             {ov.type === "callout" ? (
@@ -460,6 +515,7 @@ export const PsychologyReel = ({
                 label={ov.label}
                 text={ov.text}
                 accentColor={accentColor}
+                durationFrames={durationFrames}
               />
             ) : null}
           </Sequence>
