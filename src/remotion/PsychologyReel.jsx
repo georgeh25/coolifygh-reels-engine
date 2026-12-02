@@ -10,8 +10,15 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { loadFont } from "@remotion/google-fonts/Inter";
 
-const FONT_FAMILY = "'Inter', 'DejaVu Sans', system-ui, sans-serif";
+// Inter se descarga de Google Fonts y el render espera a que esté cargada.
+// Solo los pesos que se usan, y los subconjuntos latinos (incluyen tildes y ñ).
+const { fontFamily: INTER } = loadFont("normal", {
+  weights: ["700", "800", "900"],
+  subsets: ["latin", "latin-ext"],
+});
+const FONT_FAMILY = `${INTER}, 'DejaVu Sans', system-ui, sans-serif`;
 
 // Zonas seguras para Reels/TikTok (1080x1920): la interfaz de la app tapa
 // la parte superior, la inferior (texto y botones) y la columna derecha (iconos).
@@ -393,15 +400,64 @@ const CalloutOverlay = ({ label, text, accentColor, durationFrames }) => {
   );
 };
 
+// Tiempos de cada palabra de un subtítulo. Si el subtítulo trae `words`
+// ([{ text, startSec, endSec }], p. ej. de Whisper) se usan tal cual; si no,
+// se reparte su duración entre las palabras según su número de letras.
+const getWordTimings = (sub) => {
+  const start = Number(sub.startSec);
+  const end = Number(sub.endSec);
+
+  if (Array.isArray(sub.words) && sub.words.length) {
+    const words = sub.words
+      .map((w) => ({
+        text: String(w.text ?? w.word ?? "").trim(),
+        startSec: Number(w.startSec ?? w.start),
+        endSec: Number(w.endSec ?? w.end),
+      }))
+      .filter((w) => w.text && Number.isFinite(w.startSec) && Number.isFinite(w.endSec));
+    if (words.length) return words;
+  }
+
+  const texts = String(sub.text || "").split(/\s+/).filter(Boolean);
+  const weights = texts.map((t) => Math.max(2, t.length));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  let cursor = start;
+  return texts.map((text, i) => {
+    const len = ((end - start) * weights[i]) / total;
+    const w = { text, startSec: cursor, endSec: cursor + len };
+    cursor += len;
+    return w;
+  });
+};
+
+// Subtítulos estilo TikTok: se ve el bloque entero y se resalta la palabra
+// que se está diciendo.
 const SubtitleBar = ({ subtitles = [], accentColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentSec = frame / fps;
 
   const active = subtitles.find(
-    (s) => currentSec >= Number(s.startSec) && currentSec <= Number(s.endSec)
+    (s) => currentSec >= Number(s.startSec) && currentSec < Number(s.endSec)
   );
   if (!active) return null;
+
+  const words = getWordTimings(active);
+  // La palabra activa es la última que ya empezó: así no hay huecos sin
+  // resaltar entre una palabra y la siguiente.
+  let activeIdx = -1;
+  words.forEach((w, i) => {
+    if (currentSec >= w.startSec) activeIdx = i;
+  });
+
+  // Pequeño "pop" al aparecer cada bloque
+  const pop = spring({
+    frame: frame - Math.round(Number(active.startSec) * fps),
+    fps,
+    config: { damping: 14, stiffness: 220 },
+  });
+
+  const baseColor = active.highlight ? "#FDE047" : "#FFFFFF";
 
   return (
     <AbsoluteFill
@@ -420,22 +476,38 @@ const SubtitleBar = ({ subtitles = [], accentColor }) => {
           borderRadius: 22,
           padding: "18px 32px",
           border: active.highlight ? `3px solid ${accentColor}` : "2px solid rgba(255,255,255,0.18)",
-          textAlign: "center",
           maxWidth: 1080 - SAFE.left - SAFE.right,
+          transform: `scale(${0.9 + pop * 0.1})`,
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "center",
+          columnGap: 14,
+          rowGap: 4,
         }}
       >
-        <span
-          style={{
-            fontFamily: FONT_FAMILY,
-            fontSize: 52,
-            fontWeight: 900,
-            color: active.highlight ? "#FDE047" : "#FFFFFF",
-            lineHeight: 1.2,
-            textShadow: "0 4px 14px rgba(0,0,0,0.7)",
-          }}
-        >
-          {active.text}
-        </span>
+        {words.map((w, i) => {
+          const isActive = i === activeIdx;
+          return (
+            <span
+              key={i}
+              style={{
+                fontFamily: FONT_FAMILY,
+                fontSize: 52,
+                fontWeight: 900,
+                lineHeight: 1.2,
+                color: isActive ? "#FFFFFF" : baseColor,
+                backgroundColor: isActive ? accentColor : "transparent",
+                borderRadius: 12,
+                padding: "0 8px",
+                margin: "0 -8px",
+                textShadow: "0 4px 14px rgba(0,0,0,0.7)",
+                opacity: i <= activeIdx ? 1 : 0.6,
+              }}
+            >
+              {w.text}
+            </span>
+          );
+        })}
       </div>
     </AbsoluteFill>
   );
@@ -458,15 +530,17 @@ export const PsychologyReel = ({
         background: "linear-gradient(160deg, #0F172A 0%, #1E293B 50%, #312E81 100%)",
       }}
     >
-      {/* Base A-roll video */}
+      {/* Base A-roll video. Si llega una pista de audio aparte, el video se
+          silencia para que no suenen las dos a la vez. */}
       {videoUrl ? (
         <OffthreadVideo
           src={videoUrl}
+          muted={Boolean(audioUrl)}
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       ) : null}
 
-      {/* Optional separate audio track */}
+      {/* Optional separate audio track (sustituye al audio del video) */}
       {audioUrl ? <Audio src={audioUrl} /> : null}
 
       {/* Initial animated Hook card (first 3 seconds) */}
