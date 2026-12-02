@@ -165,21 +165,35 @@ const BrollImageOverlay = ({ url, durationFrames }) => {
   );
 };
 
-const BrollVideoOverlay = ({ url, durationFrames }) => {
+// Clip de B-roll (p. ej. de stock) a pantalla completa, sin sonido: la voz
+// del video principal sigue sonando. `startFromSec` salta el arranque del
+// clip, que en el stock suele ser estático, y un zoom lento le da movimiento.
+const BrollVideoOverlay = ({ url, durationFrames, startFromSec = 0 }) => {
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
   const opacity = interpolate(
     frame,
     [0, 6, Math.max(7, durationFrames - 6), durationFrames],
     [0, 1, 1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
+  const scale = interpolate(frame, [0, durationFrames], [1.0, 1.08], {
+    extrapolateRight: "clamp",
+  });
+  const startFrom = Math.max(0, Math.round((Number(startFromSec) || 0) * fps));
 
   return (
-    <AbsoluteFill style={{ opacity, backgroundColor: "#000" }}>
+    <AbsoluteFill style={{ opacity, overflow: "hidden", backgroundColor: "#000" }}>
       <OffthreadVideo
         src={url}
         muted
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        startFrom={startFrom}
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          transform: `scale(${scale})`,
+        }}
       />
     </AbsoluteFill>
   );
@@ -564,7 +578,11 @@ export const PsychologyReel = ({
               <BrollImageOverlay url={ov.url} durationFrames={durationFrames} />
             ) : null}
             {ov.type === "broll_video" && ov.url ? (
-              <BrollVideoOverlay url={ov.url} durationFrames={durationFrames} />
+              <BrollVideoOverlay
+                url={ov.url}
+                durationFrames={durationFrames}
+                startFromSec={ov.startFromSec}
+              />
             ) : null}
             {ov.type === "tip_list" ? (
               <TipListOverlay
