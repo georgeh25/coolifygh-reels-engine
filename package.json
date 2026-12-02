@@ -1,0 +1,18 @@
+{
+  "name": "devlabgh-reels-engine",
+  "version": "1.0.0",
+  "description": "FFmpeg + Remotion automated Reels and Motion Graphics render API for DevLabGH",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.242",
+    "@remotion/cli": "4.0.242",
+    "@remotion/renderer": "4.0.242",
+    "express": "^4.21.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.242"
+  }
+}
